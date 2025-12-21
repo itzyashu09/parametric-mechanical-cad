@@ -79,7 +79,7 @@ parametric-mechanical-cad/
 ├── README.md              # Project documentation
 └── assets/                # Images and resources (optional)
 
-⚙️ System Working
+## ⚙️ System Working
 
 -The user selects a mechanical component from the sidebar
 -Design parameters are adjusted using sliders and input fields
@@ -88,7 +88,7 @@ parametric-mechanical-cad/
 -On export, the geometry is converted into DXF format
 -The DXF file can be opened and edited in AutoCAD
 
-📐 DXF Export Details
+## 📐 DXF Export Details
 
 -Generates standard DXF files
 -Supports lines, circles, and polylines
@@ -154,5 +154,6 @@ Integration of mechanical and software engineering
 We sincerely thank our faculty members and institution for their guidance and support throughout the development of this project.
 
 ---
+
 
 
