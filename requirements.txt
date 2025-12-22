@@ -1,5 +1,7 @@
-streamlit>=1.29.0
-numpy>=1.26.0
-plotly>=5.18.0
-ezdxf>=1.1.0
+streamlit
+numpy
+plotly
+matplotlib
+ezdxf
+
 
