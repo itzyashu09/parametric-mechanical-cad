@@ -1,231 +1,100 @@
 import ezdxf
-from ezdxf import units
-import math
-from io import StringIO
 
 
-def export_to_dxf(component, params, part_name):
-    # ================= DOCUMENT =================
-    doc = ezdxf.new("R2018", setup=True)
-    doc.units = units.MM
+def export_2d_to_dxf(p, component):
+    doc = ezdxf.new()
     msp = doc.modelspace()
 
-    # ================= LAYERS =================
-    layers = {
-        "OUTLINE": {"color": 7},
-        "HIDDEN": {"color": 8, "linetype": "DASHED"},
-        "CENTER": {"color": 2, "linetype": "CENTER"},
-        "DIM": {"color": 1},
-        "TEXT": {"color": 3},
-    }
+    # ================= OFFSETS =================
+    VIEW_GAP = 50     # spacing between views
+    X_OFF = 0
+    Y_OFF = 0
+    TOP_Y_OFF = 200
+    SIDE_X_OFF = 300
 
-    for name, attribs in layers.items():
-        if name not in doc.layers:
-            doc.layers.new(name, dxfattribs=attribs)
+    # =========================
+    # 🔵 PULLEY DXF
+    # =========================
 
-    # ================= DIM STYLE =================
-    if "MECH" not in doc.dimstyles:
-        d = doc.dimstyles.new("MECH")
-        d.dxf.dimtxt = 2.5
-        d.dxf.dimasz = 2.5
-        d.dxf.dimexe = 1.25
-        d.dxf.dimexo = 1.25
+    if component == "Pulley":
+        OD = p["pulley_od"]
+    bore = p["bore_d"]
+    W = p["pulley_width"]
 
-    # ================= VIEW OFFSETS =================
-    TOP = (0, 0)
-    FRONT = (90, 0)
-    SIDE = (180, 0)
+    r = OD / 2
+    SIDE_X_OFF = 250
+    TOP_Y_OFF = 200
 
-    # =========================================================
-    # HELICAL GEAR
-    # =========================================================
-    if component == "Helical Gear":
-        module = params["module"]
-        teeth = params["teeth"]
-        fw = params["face_width"]
-        beta = params["helix_angle"]
+    # ---- FRONT VIEW ----
+    x = [0, W, W, 0, 0]
+    y = [r, r, -r, -r, r]
 
-        r = (module * teeth) / 2
-        bore = r * 0.4
+    for i in range(len(x) - 1):
+        msp.add_line((x[i], y[i]), (x[i + 1], y[i + 1]))
 
-        # ---------- TOP VIEW ----------
-        msp.add_circle(TOP, r, dxfattribs={"layer": "OUTLINE"})
-        msp.add_circle(TOP, bore, dxfattribs={"layer": "HIDDEN"})
-
-        msp.add_line((-r, 0), (r, 0), dxfattribs={"layer": "CENTER"})
-        msp.add_line((0, -r), (0, r), dxfattribs={"layer": "CENTER"})
-
-        msp.add_diameter_dim(
-            center=TOP,
-            mpoint=(r, 0),
-            dimstyle="MECH",
-            dxfattribs={"layer": "DIM"},
+    # ---- SIDE VIEW (SAME AS FRONT) ----
+    for i in range(len(x) - 1):
+        msp.add_line(
+            (x[i] + SIDE_X_OFF, y[i]),
+            (x[i + 1] + SIDE_X_OFF, y[i + 1])
         )
 
-        msp.add_text(
-            f"β = {beta}°",
-            dxfattribs={"height": 2.5, "layer": "TEXT"},
-        ).set_placement((r * 0.65, -r * 0.65))
+    # ---- TOP VIEW ----
+    msp.add_circle((0, TOP_Y_OFF), r)
+    msp.add_circle((0, TOP_Y_OFF), bore / 2)
 
-        # ---------- FRONT VIEW ----------
-        x, y = FRONT
-        msp.add_lwpolyline(
-            [(x - r, y), (x + r, y), (x + r, y + fw), (x - r, y + fw), (x - r, y)],
-            dxfattribs={"layer": "OUTLINE"},
-        )
+    path = "cad_projection.dxf"
+    doc.saveas(path)
+    return path
 
-        msp.add_lwpolyline(
-            [(x - bore, y), (x + bore, y), (x + bore, y + fw),
-             (x - bore, y + fw), (x - bore, y)],
-            dxfattribs={"layer": "HIDDEN"},
-        )
+    # =========================
+    # 🔧 SHAFTS (STEPPED + HOLLOW)
+    # =========================
+    lengths = p["lengths"]
+    diameters = p["diameters"]
 
-        msp.add_line((x, y), (x, y + fw), dxfattribs={"layer": "CENTER"})
+    n = len(lengths)
 
-        msp.add_linear_dim(
-            base=(x + r + 8, y),
-            p1=(x + r, y),
-            p2=(x + r, y + fw),
-            dimstyle="MECH",
-            dxfattribs={"layer": "DIM"},
-        )
+    # ---------- FRONT VIEW ----------
+    x = [0]
+    y = []
+    cx = 0
 
-        # ---------- SIDE VIEW ----------
-        xs, ys = SIDE
-        msp.add_lwpolyline(
-            [(xs, ys - r), (xs + fw, ys - r), (xs + fw, ys + r),
-             (xs, ys + r), (xs, ys - r)],
-            dxfattribs={"layer": "OUTLINE"},
-        )
+    for i in range(n):
+        x.append(cx)
+        y.append(diameters[i] / 2)
+        cx += lengths[i]
+        x.append(cx)
+        y.append(diameters[i] / 2)
 
-    # =========================================================
-    # BEVEL GEAR
-    # =========================================================
-    elif component == "Bevel Gear":
-        module = params["module"]
-        teeth = params["teeth"]
-        delta = params["cone_angle"]
+    for i in range(len(x) - 1):
+        msp.add_line((x[i], y[i]), (x[i + 1], y[i + 1]))
+        msp.add_line((x[i], -y[i]), (x[i + 1], -y[i + 1]))
 
-        r = (module * teeth) / 2
-        h = r * math.tan(math.radians(delta))
+    # ---------- TOP VIEW ----------
+    for d in diameters:
+        msp.add_circle((0, TOP_Y_OFF), d / 2)
 
-        msp.add_circle(TOP, r, dxfattribs={"layer": "OUTLINE"})
-        msp.add_line((-r, 0), (r, 0), dxfattribs={"layer": "CENTER"})
-        msp.add_line((0, -r), (0, r), dxfattribs={"layer": "CENTER"})
+    if component == "Hollow Shaft":
+        msp.add_circle((0, TOP_Y_OFF), p["inner_d"] / 2)
 
-        msp.add_diameter_dim(
-            center=TOP,
-            mpoint=(r, 0),
-            dimstyle="MECH",
-            dxfattribs={"layer": "DIM"},
-        )
+    # ---------- SIDE VIEW ----------
+    side_x = SIDE_X_OFF
+    cx = 0
+    x_side = [side_x]
+    y_side = []
 
-        x, y = FRONT
-        msp.add_lwpolyline(
-            [(x - r, y), (x, y + h), (x + r, y), (x - r, y)],
-            dxfattribs={"layer": "OUTLINE"},
-        )
+    for i in range(n):
+        x_side.append(side_x + cx)
+        y_side.append(diameters[i] / 2)
+        cx += lengths[i]
+        x_side.append(side_x + cx)
+        y_side.append(diameters[i] / 2)
 
-        msp.add_text(
-            f"δ = {delta}°",
-            dxfattribs={"height": 2.5, "layer": "TEXT"},
-        ).set_placement((x, y + h * 0.6))
+    for i in range(len(x_side) - 1):
+        msp.add_line((x_side[i], y_side[i]), (x_side[i + 1], y_side[i + 1]))
+        msp.add_line((x_side[i], -y_side[i]), (x_side[i + 1], -y_side[i + 1]))
 
-        xs, ys = SIDE
-        msp.add_lwpolyline(
-            [(xs, ys - r), (xs + h, ys), (xs, ys + r), (xs, ys - r)],
-            dxfattribs={"layer": "OUTLINE"},
-        )
-
-    # =========================================================
-    # WORM WHEEL
-    # =========================================================
-    elif component == "Worm Wheel":
-        d = params["diameter"]
-        fw = params["face_width"]
-
-        r = d / 2
-        bore = r * 0.4
-
-        msp.add_circle(TOP, r, dxfattribs={"layer": "OUTLINE"})
-        msp.add_circle(TOP, bore, dxfattribs={"layer": "HIDDEN"})
-
-        msp.add_line((-r, 0), (r, 0), dxfattribs={"layer": "CENTER"})
-        msp.add_line((0, -r), (0, r), dxfattribs={"layer": "CENTER"})
-
-        msp.add_diameter_dim(
-            center=TOP,
-            mpoint=(r, 0),
-            dimstyle="MECH",
-            dxfattribs={"layer": "DIM"},
-        )
-
-        x, y = FRONT
-        msp.add_lwpolyline(
-            [(x - r, y), (x + r, y), (x + r, y + fw),
-             (x - r, y + fw), (x - r, y)],
-            dxfattribs={"layer": "OUTLINE"},
-        )
-
-        msp.add_lwpolyline(
-            [(x - bore, y), (x + bore, y), (x + bore, y + fw),
-             (x - bore, y + fw), (x - bore, y)],
-            dxfattribs={"layer": "HIDDEN"},
-        )
-
-        msp.add_linear_dim(
-            base=(x + r + 8, y),
-            p1=(x + r, y),
-            p2=(x + r, y + fw),
-            dimstyle="MECH",
-            dxfattribs={"layer": "DIM"},
-        )
-
-        xs, ys = SIDE
-        msp.add_lwpolyline(
-            [(xs, ys - r), (xs + fw, ys - r), (xs + fw, ys + r),
-             (xs, ys + r), (xs, ys - r)],
-            dxfattribs={"layer": "OUTLINE"},
-        )
-
-    # =========================================================
-    # CASTLE NUT
-    # =========================================================
-    elif component == "Castle Nut":
-        af = params["across_flats"]
-        h = params["height"]
-
-        r = af / math.sqrt(3)
-
-        hex_pts = [
-            (r * math.cos(i * math.pi / 3), r * math.sin(i * math.pi / 3))
-            for i in range(7)
-        ]
-        msp.add_lwpolyline(hex_pts, dxfattribs={"layer": "OUTLINE"})
-
-        msp.add_line((-r, 0), (r, 0), dxfattribs={"layer": "CENTER"})
-        msp.add_line((0, -r), (0, r), dxfattribs={"layer": "CENTER"})
-
-        x, y = FRONT
-        msp.add_lwpolyline(
-            [(x - r, y), (x + r, y), (x + r, y + h),
-             (x - r, y + h), (x - r, y)],
-            dxfattribs={"layer": "OUTLINE"},
-        )
-
-        msp.add_text(
-            f"AF = {af} mm",
-            dxfattribs={"height": 2.5, "layer": "TEXT"},
-        ).set_placement((x - r, y + h + 4))
-
-        xs, ys = SIDE
-        msp.add_lwpolyline(
-            [(xs, ys - r), (xs + h, ys - r), (xs + h, ys + r),
-             (xs, ys + r), (xs, ys - r)],
-            dxfattribs={"layer": "OUTLINE"},
-        )
-
-    # ================= EXPORT =================
-    text_stream = StringIO()
-    doc.write(text_stream)
-    return text_stream.getvalue().encode("utf-8")
+    path = "cad_projection.dxf"
+    doc.saveas(path)
+    return path
