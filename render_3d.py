@@ -2,188 +2,189 @@ import numpy as np
 import plotly.graph_objects as go
 
 
-# =========================================================
-# COMMON HELPER: build mesh connectivity for grid surfaces
-# =========================================================
-def build_mesh(points, rows, cols, color="lightgreen"):
-    x, y, z = points[:, 0], points[:, 1], points[:, 2]
-    i, j, k = [], [], []
+# ================= BASIC GEOMETRY =================
+def cylinder(radius, height, z0, res=80):
+    t = np.linspace(0, 2 * np.pi, res)
+    z = np.linspace(z0, z0 + height, res)
+    t, z = np.meshgrid(t, z)
+    x = radius * np.cos(t)
+    y = radius * np.sin(t)
+    return x, y, z
 
-    for r in range(rows - 1):
-        for c in range(cols - 1):
-            p0 = r * cols + c
-            p1 = p0 + 1
-            p2 = p0 + cols
-            p3 = p2 + 1
 
-            i += [p0, p1]
-            j += [p2, p3]
-            k += [p1, p2]
+def disk(radius, z0, res=80):
+    t = np.linspace(0, 2 * np.pi, res)
+    r = np.linspace(0, radius, res)
+    t, r = np.meshgrid(t, r)
+    x = r * np.cos(t)
+    y = r * np.sin(t)
+    z = np.full_like(x, z0)
+    return x, y, z
 
-    mesh = go.Mesh3d(
-        x=x, y=y, z=z,
-        i=i, j=j, k=k,
-        color=color,
-        opacity=1.0,
-        flatshading=False,
+
+def annular(inner, outer, z0, res=80):
+    t = np.linspace(0, 2 * np.pi, res)
+    r = np.linspace(inner, outer, res)
+    t, r = np.meshgrid(t, r)
+    x = r * np.cos(t)
+    y = r * np.sin(t)
+    z = np.full_like(x, z0)
+    return x, y, z
+
+
+# ================= VISUAL HELPERS =================
+def base_fig():
+    fig = go.Figure()
+    fig.update_layout(
+        scene=dict(
+            xaxis=dict(visible=False),
+            yaxis=dict(visible=False),
+            zaxis=dict(visible=False),
+            aspectmode="data"
+        ),
+        margin=dict(l=0, r=0, t=0, b=0)
+    )
+    return fig
+
+
+def add_surface(fig, x, y, z, gray):
+    fig.add_surface(
+        x=x,
+        y=y,
+        z=z,
+        surfacecolor=z,
+        colorscale=[
+            [0, f"rgb({gray},{gray},{gray})"],
+            [1, "rgb(230,230,230)"]
+        ],
+        showscale=False,
         lighting=dict(
-            ambient=0.4,
-            diffuse=0.8,
-            specular=0.5,
-            roughness=0.4
+            ambient=0.3,
+            diffuse=0.6,
+            specular=1.0,
+            roughness=0.15
         )
     )
-    return mesh
 
 
-# =========================================================
-# 1️⃣ HELICAL GEAR (visual representation)
-# =========================================================
-def render_helical_gear(params):
-    module = params["module"]
-    teeth = params["teeth"]
-    face_width = params["face_width"]
-    helix_angle = np.deg2rad(params["helix_angle"])
-
-    radius = (module * teeth) / 2
-
-    n_theta = 100
-    n_z = 50
-
-    theta = np.linspace(0, 2 * np.pi, n_theta)
-    z_vals = np.linspace(-face_width / 2, face_width / 2, n_z)
-
-    points = []
-
-    for z in z_vals:
-        for t in theta:
-            twist = z * np.tan(helix_angle) / radius
-            r_mod = radius * (1 + 0.12 * np.sin(teeth * t))
-            x = r_mod * np.cos(t + twist)
-            y = r_mod * np.sin(t + twist)
-            points.append([x, y, z])
-
-    points = np.array(points)
-    mesh = build_mesh(points, n_z, n_theta)
-
-    fig = go.Figure(mesh)
-    fig.update_layout(scene=dict(aspectmode="data"))
-    return fig
-
-
-# =========================================================
-# 2️⃣ BEVEL GEAR (truncated cone)
-# =========================================================
-def render_bevel_gear(params):
-    module = params["module"]
-    teeth = params["teeth"]
-    cone_angle = np.deg2rad(params["cone_angle"])
-
-    base_radius = (module * teeth) / 2
-    height = base_radius * np.tan(cone_angle)
-
-    n_theta = 80
-    n_h = 40
-
-    theta = np.linspace(0, 2 * np.pi, n_theta)
-    h_vals = np.linspace(0, height, n_h)
-
-    points = []
-
-    for h in h_vals:
-        r = base_radius * (1 - h / height)
-        for t in theta:
-            r_mod = r * (1 + 0.1 * np.sin(teeth * t))
-            x = r_mod * np.cos(t)
-            y = r_mod * np.sin(t)
-            z = h
-            points.append([x, y, z])
-
-    points = np.array(points)
-    mesh = build_mesh(points, n_h, n_theta, color="lightblue")
-
-    fig = go.Figure(mesh)
-    fig.update_layout(scene=dict(aspectmode="data"))
-    return fig
-
-
-# =========================================================
-# 3️⃣ WORM WHEEL (torus-like body)
-# =========================================================
-def render_worm_wheel(params):
-    diameter = params["diameter"]
-    face_width = params["face_width"]
-
-    R = diameter / 2
-    r = face_width / 3
-
-    n_theta = 100
-    n_phi = 40
-
-    theta = np.linspace(0, 2 * np.pi, n_theta)
-    phi = np.linspace(0, 2 * np.pi, n_phi)
-
-    points = []
-
-    for p in phi:
-        for t in theta:
-            x = (R + r * np.cos(p)) * np.cos(t)
-            y = (R + r * np.cos(p)) * np.sin(t)
-            z = r * np.sin(p)
-            points.append([x, y, z])
-
-    points = np.array(points)
-    mesh = build_mesh(points, n_phi, n_theta, color="gold")
-
-    fig = go.Figure(mesh)
-    fig.update_layout(scene=dict(aspectmode="data"))
-    return fig
-
-
-# =========================================================
-# 4️⃣ CASTLE NUT (accurate shape)
-# =========================================================
-def render_castle_nut(params):
-    af = params["across_flats"]
-    height = params["height"]
-    slots = params["slots"]
-
-    radius = af / np.sqrt(3)
-
-    theta = np.linspace(0, 2 * np.pi, 6, endpoint=False)
-    z_vals = [0, height]
-
-    points = []
-
-    for z in z_vals:
-        for t in theta:
-            x = radius * np.cos(t)
-            y = radius * np.sin(t)
-            points.append([x, y, z])
-
-    points = np.array(points)
-
-    # Hex prism faces
-    i, j, k = [], [], []
-    for c in range(6):
-        p0 = c
-        p1 = (c + 1) % 6
-        p2 = p0 + 6
-        p3 = p1 + 6
-
-        i += [p0, p1]
-        j += [p2, p3]
-        k += [p1, p2]
-
-    mesh = go.Mesh3d(
-        x=points[:, 0],
-        y=points[:, 1],
-        z=points[:, 2],
-        i=i, j=j, k=k,
-        color="silver",
-        opacity=1.0
+def add_edge_circle(fig, radius, z0):
+    t = np.linspace(0, 2 * np.pi, 300)
+    fig.add_scatter3d(
+        x=radius * np.cos(t),
+        y=radius * np.sin(t),
+        z=np.full_like(t, z0 + 0.02),
+        mode="lines",
+        line=dict(color="white", width=8),
+        hoverinfo="skip",
+        showlegend=False
     )
 
-    fig = go.Figure(mesh)
-    fig.update_layout(scene=dict(aspectmode="data"))
+
+# ================= COMPONENTS =================
+def stepped_shaft_3d(p):
+    fig = base_fig()
+
+    L1, L2, L3 = p["L1"], p["L2"], p["L3"]
+    D1, D2, D3 = p["D1"], p["D2"], p["D3"]
+
+    is_three_segment = L3 > 0 and D3 > 0
+
+    # Segment 1
+    add_surface(fig, *cylinder(D1 / 2, L1, 0), 90)
+    add_surface(fig, *disk(D1 / 2, 0), 90)
+    add_edge_circle(fig, D1 / 2, 0)
+
+    # Segment 2
+    add_surface(fig, *cylinder(D2 / 2, L2, L1), 120)
+    add_surface(fig, *annular(D2 / 2, D1 / 2, L1), 110)
+    add_edge_circle(fig, D2 / 2, L1)
+
+    z_end = L1 + L2
+
+    # Segment 3 (ONLY if selected)
+    if is_three_segment:
+        add_surface(fig, *cylinder(D3 / 2, L3, z_end), 150)
+        add_surface(fig, *annular(D3 / 2, D2 / 2, z_end), 130)
+        add_surface(fig, *disk(D3 / 2, z_end + L3), 150)
+        add_edge_circle(fig, D3 / 2, z_end)
+    else:
+        add_surface(fig, *disk(D2 / 2, z_end), 120)
+
+    return fig
+
+
+def hollow_shaft_3d(p):
+    fig = base_fig()
+
+    L1, L2, L3 = p["L1"], p["L2"], p["L3"]
+    D1, D2, D3 = p["D1"], p["D2"], p["D3"]
+    inner = p["inner_d"]
+
+    is_three_segment = L3 > 0 and D3 > 0
+
+    total_L = L1 + L2 + (L3 if is_three_segment else 0)
+
+    # Outer shaft
+    add_surface(fig, *cylinder(D1 / 2, L1, 0), 90)
+    add_surface(fig, *cylinder(D2 / 2, L2, L1), 120)
+
+    if is_three_segment:
+        add_surface(fig, *cylinder(D3 / 2, L3, L1 + L2), 150)
+
+    # Inner hollow bore
+    add_surface(fig, *cylinder(inner / 2, total_L, 0), 60)
+
+    # Annular faces
+    add_surface(fig, *annular(inner / 2, D1 / 2, 0), 100)
+    add_surface(fig, *annular(inner / 2, D1 / 2, L1), 110)
+    add_surface(fig, *annular(inner / 2, D2 / 2, L1 + L2), 130)
+
+    if is_three_segment:
+        add_surface(fig, *annular(inner / 2, D3 / 2, total_L), 150)
+
+    # Edge highlights
+    add_edge_circle(fig, D1 / 2, 0)
+    add_edge_circle(fig, D2 / 2, L1)
+
+    if is_three_segment:
+        add_edge_circle(fig, D3 / 2, L1 + L2)
+
+    add_edge_circle(fig, inner / 2, 0)
+    add_edge_circle(fig, inner / 2, total_L)
+
+    return fig
+
+
+def pulley_3d(p):
+    fig = base_fig()
+
+    OD = p["pulley_od"]
+    W = p["pulley_width"]
+    bore = p["bore_d"]
+    shaft_len = p["shaft_len"]
+
+    groove_depth = 6
+    groove_width = 12
+
+    r_outer = OD / 2
+    r_groove = r_outer - groove_depth
+
+    z1 = (W - groove_width) / 2
+    z2 = z1 + groove_width
+
+    add_surface(fig, *cylinder(r_outer, z1, 0), 140)
+    add_surface(fig, *cylinder(r_groove, groove_width, z1), 110)
+    add_surface(fig, *cylinder(r_outer, W - z2, z2), 140)
+
+    add_surface(fig, *disk(r_outer, 0), 150)
+    add_surface(fig, *disk(r_outer, W), 150)
+
+    add_surface(fig, *cylinder(bore / 2, W, 0), 60)
+    add_surface(fig, *cylinder(bore / 2, shaft_len, -shaft_len / 2), 90)
+
+    add_edge_circle(fig, r_outer, 0)
+    add_edge_circle(fig, r_outer, W)
+    add_edge_circle(fig, r_groove, z1)
+    add_edge_circle(fig, r_groove, z2)
+
     return fig
