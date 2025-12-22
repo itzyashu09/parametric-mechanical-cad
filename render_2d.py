@@ -1,170 +1,169 @@
-import plotly.graph_objects as go
-from plotly.subplots import make_subplots
-import numpy as np
+import matplotlib.pyplot as plt
 
 
-def render_2d_projections(component, params):
+def render_3_views_2d(p, component):
 
-    fig = make_subplots(
-        rows=1, cols=3,
-        subplot_titles=("Top View", "Front View", "Side View")
-    )
+    # ==================================================
+    # 🔵 PULLEY (UNCHANGED – ALREADY FIXED)
+    # ==================================================
+    if component == "Pulley":
+        OD = p["pulley_od"]
+        bore_d = p["bore_d"]
+        W = p["pulley_width"]
+        shaft_len = p["shaft_len"]
 
-    # =====================================================
-    # HELICAL GEAR
-    # =====================================================
-    if component == "Helical Gear":
-        module = params["module"]
-        teeth = params["teeth"]
-        face_width = params["face_width"]
-        beta = params["helix_angle"]
+        r = OD / 2
+        dim_color = "#cfcfcf"
 
-        r = (module * teeth) / 2
-        bore = r * 0.4
-        t = np.linspace(0, 2*np.pi, 200)
+        fig, axs = plt.subplots(1, 3, figsize=(16, 5))
+        fig.patch.set_facecolor("#0e1117")
 
-        # Top view
-        fig.add_trace(go.Scatter(x=r*np.cos(t), y=r *
-                      np.sin(t), mode="lines"), 1, 1)
-        fig.add_trace(go.Scatter(x=bore*np.cos(t), y=bore*np.sin(t),
-                                 mode="lines", line=dict(dash="dash")), 1, 1)
-        fig.add_trace(go.Scatter(x=[-r, r], y=[0, 0],
-                                 mode="lines", line=dict(dash="dot")), 1, 1)
-        fig.add_trace(go.Scatter(x=[0, 0], y=[-r, r],
-                                 mode="lines", line=dict(dash="dot")), 1, 1)
+        for ax in axs:
+            ax.set_facecolor("#0e1117")
 
-        fig.add_annotation(text=f"β = {beta}°", x=r*0.7, y=-r*0.7,
-                           showarrow=False, row=1, col=1)
+        profile_x = [
+            -shaft_len / 2, -W / 2, -W / 2,
+            W / 2,  W / 2,  shaft_len / 2,
+            shaft_len / 2,  W / 2,  W / 2,
+            -W / 2, -W / 2, -shaft_len / 2,
+            -shaft_len / 2
+        ]
+        profile_y = [
+            r / 3,  r / 3,  r,
+            r,  r / 3,  r / 3,
+            -r / 3, -r / 3, -r,
+            -r, -r / 3, -r / 3,
+            r / 3
+        ]
 
-        # Front view
-        fig.add_trace(go.Scatter(
-            x=[-r, r, r, -r, -r],
-            y=[0, 0, face_width, face_width, 0],
-            mode="lines"), 1, 2)
+        # Front
+        axs[0].plot(profile_x, profile_y, color="white", linewidth=2)
+        axs[0].set_aspect("equal")
+        axs[0].set_title("Front View", color="white")
+        axs[0].axis("off")
+        axs[0].text(0, r * 1.15, f"⌀{OD}", color=dim_color, ha="center")
+        axs[0].text(0, -r * 1.25, f"Width = {W}", color=dim_color, ha="center")
 
-        fig.add_trace(go.Scatter(
-            x=[-bore, bore, bore, -bore, -bore],
-            y=[0, 0, face_width, face_width, 0],
-            mode="lines", line=dict(dash="dash")), 1, 2)
+        # Top
+        ax = axs[1]
+        ax.add_patch(plt.Circle((0, 0), r, fill=False,
+                     linewidth=2.5, color="#7ec8ff"))
+        ax.add_patch(plt.Circle((0, 0), bore_d / 2, fill=False,
+                                linestyle=(0, (6, 4)), linewidth=2, color="#00d1b2"))
+        ax.plot([-r * 1.3, r * 1.3], [0, 0],
+                linestyle=(0, (3, 5)), color="#ff4b4b")
+        ax.plot([0, 0], [-r * 1.3, r * 1.3],
+                linestyle=(0, (3, 5)), color="#ff4b4b")
+        ax.text(r * 1.05, 0, f"⌀{OD}", color=dim_color, va="center")
+        ax.text(bore_d / 2 + r * 0.1, -r * 0.35, f"⌀{bore_d}", color=dim_color)
+        ax.set_aspect("equal")
+        ax.set_title("Top View", color="white")
+        ax.axis("off")
 
-        fig.add_trace(go.Scatter(x=[0, 0], y=[0, face_width],
-                                 mode="lines", line=dict(dash="dot")), 1, 2)
+        # Side
+        axs[2].plot(profile_x, profile_y, color="orange", linewidth=2)
+        axs[2].set_aspect("equal")
+        axs[2].set_title("Side View", color="white")
+        axs[2].axis("off")
+        axs[2].text(0, -r * 1.35, f"Shaft Length = {shaft_len}",
+                    color=dim_color, ha="center")
 
-        # Side view
-        fig.add_trace(go.Scatter(
-            x=[0, face_width, face_width, 0, 0],
-            y=[-r, -r, r, r, -r],
-            mode="lines"), 1, 3)
+        return fig
 
-    # =====================================================
-    # BEVEL GEAR
-    # =====================================================
-    elif component == "Bevel Gear":
-        module = params["module"]
-        teeth = params["teeth"]
-        delta = params["cone_angle"]
+    # ==================================================
+    # 🔧 STEPPED + HOLLOW SHAFT (WITH DIMENSIONS)
+    # ==================================================
+    dim_color = "#cfcfcf"
 
-        r = (module * teeth) / 2
-        h = r * np.tan(np.deg2rad(delta))
+    # Backward-safe parameter extraction
+    if "lengths" in p and "diameters" in p:
+        lengths = p["lengths"]
+        diameters = p["diameters"]
+    else:
+        lengths, diameters = [], []
+        for i in range(1, 7):
+            Li = p.get(f"L{i}", 0)
+            Di = p.get(f"D{i}", 0)
+            if Li > 0 and Di > 0:
+                lengths.append(Li)
+                diameters.append(Di)
 
-        # Top view
-        t = np.linspace(0, 2*np.pi, 200)
-        fig.add_trace(go.Scatter(x=r*np.cos(t), y=r *
-                      np.sin(t), mode="lines"), 1, 1)
-        fig.add_trace(go.Scatter(x=[-r, r], y=[0, 0],
-                                 mode="lines", line=dict(dash="dot")), 1, 1)
-        fig.add_trace(go.Scatter(x=[0, 0], y=[-r, r],
-                                 mode="lines", line=dict(dash="dot")), 1, 1)
+    n = len(lengths)
+    total_L = sum(lengths)
+    max_r = max(diameters) / 2
 
-        # Front view (cone)
-        fig.add_trace(go.Scatter(
-            x=[-r, 0, r, -r],
-            y=[0, h, 0, 0],
-            mode="lines"), 1, 2)
+    fig, axs = plt.subplots(1, 3, figsize=(16, 5))
+    fig.patch.set_facecolor("#0e1117")
 
-        fig.add_annotation(text=f"δ = {delta}°",
-                           x=0, y=h*0.6,
-                           showarrow=False, row=1, col=2)
+    for ax in axs:
+        ax.set_facecolor("#0e1117")
 
-        # Side view
-        fig.add_trace(go.Scatter(
-            x=[0, h, 0, 0],
-            y=[-r, 0, r, -r],
-            mode="lines"), 1, 3)
+    # ---------------- FRONT VIEW ----------------
+    ax = axs[0]
+    x, y, z = [], [], 0
+    centers = []
 
-    # =====================================================
-    # WORM WHEEL
-    # =====================================================
-    elif component == "Worm Wheel":
-        d = params["diameter"]
-        face_width = params["face_width"]
+    for i in range(n):
+        x.extend([z, z + lengths[i]])
+        y.extend([diameters[i] / 2, diameters[i] / 2])
+        centers.append(z + lengths[i] / 2)
+        z += lengths[i]
 
-        r = d / 2
-        bore = r * 0.4
-        t = np.linspace(0, 2*np.pi, 200)
+    ax.plot(x, y, color="white", linewidth=2)
+    ax.plot(x, [-v for v in y], color="white", linewidth=2)
 
-        # Top view
-        fig.add_trace(go.Scatter(x=r*np.cos(t), y=r *
-                      np.sin(t), mode="lines"), 1, 1)
-        fig.add_trace(go.Scatter(x=bore*np.cos(t), y=bore*np.sin(t),
-                                 mode="lines", line=dict(dash="dash")), 1, 1)
-        fig.add_trace(go.Scatter(x=[-r, r], y=[0, 0],
-                                 mode="lines", line=dict(dash="dot")), 1, 1)
-        fig.add_trace(go.Scatter(x=[0, 0], y=[-r, r],
-                                 mode="lines", line=dict(dash="dot")), 1, 1)
+    # Length dimensions
+    y_dim = max_r * 1.15
+    for i, c in enumerate(centers):
+        ax.text(c, y_dim, f"L{i+1} = {lengths[i]}",
+                color=dim_color, ha="center")
 
-        # Front view
-        fig.add_trace(go.Scatter(
-            x=[-r, r, r, -r, -r],
-            y=[0, 0, face_width, face_width, 0],
-            mode="lines"), 1, 2)
+    ax.set_aspect("equal")
+    ax.set_title("Front View", color="white")
+    ax.axis("off")
 
-        fig.add_trace(go.Scatter(
-            x=[-bore, bore, bore, -bore, -bore],
-            y=[0, 0, face_width, face_width, 0],
-            mode="lines", line=dict(dash="dash")), 1, 2)
+    # ---------------- TOP VIEW ----------------
+    ax = axs[1]
 
-        # Side view
-        fig.add_trace(go.Scatter(
-            x=[0, face_width, face_width, 0, 0],
-            y=[-r, -r, r, r, -r],
-            mode="lines"), 1, 3)
+    for i, d in enumerate(diameters):
+        ax.add_patch(
+            plt.Circle((0, 0), d / 2, fill=False,
+                       linewidth=2.5, color="#7ec8ff")
+        )
+        ax.text(d / 2 + max_r * 0.08,
+                max_r * (0.15 - 0.15 * i),
+                f"⌀D{i+1} = {d}",
+                color=dim_color,
+                va="center")
 
-    # =====================================================
-    # CASTLE NUT
-    # =====================================================
-    elif component == "Castle Nut":
-        af = params["across_flats"]
-        height = params["height"]
+    if component == "Hollow Shaft":
+        inner_d = p["inner_d"]
+        ax.add_patch(
+            plt.Circle((0, 0), inner_d / 2, fill=False,
+                       linestyle=(0, (6, 4)),
+                       linewidth=2, color="#00d1b2")
+        )
+        ax.text(inner_d / 2 + max_r * 0.08,
+                -max_r * 0.35,
+                f"⌀inner = {inner_d}",
+                color=dim_color,
+                va="center")
 
-        r = af / np.sqrt(3)
-        t = np.linspace(0, 2*np.pi, 7)
+    ax.plot([-max_r * 1.3, max_r * 1.3], [0, 0],
+            linestyle=(0, (3, 5)), color="#ff4b4b", linewidth=1.5)
+    ax.plot([0, 0], [-max_r * 1.3, max_r * 1.3],
+            linestyle=(0, (3, 5)), color="#ff4b4b", linewidth=1.5)
 
-        # Top view
-        fig.add_trace(go.Scatter(x=r*np.cos(t), y=r *
-                      np.sin(t), mode="lines"), 1, 1)
-        fig.add_trace(go.Scatter(x=[-r, r], y=[0, 0],
-                                 mode="lines", line=dict(dash="dot")), 1, 1)
-        fig.add_trace(go.Scatter(x=[0, 0], y=[-r, r],
-                                 mode="lines", line=dict(dash="dot")), 1, 1)
+    ax.set_aspect("equal")
+    ax.set_title("Top View", color="white")
+    ax.axis("off")
 
-        # Front view
-        fig.add_trace(go.Scatter(
-            x=[-r, r, r, -r, -r],
-            y=[0, 0, height, height, 0],
-            mode="lines"), 1, 2)
-
-        # Side view
-        fig.add_trace(go.Scatter(
-            x=[0, height, height, 0, 0],
-            y=[-r, -r, r, r, -r],
-            mode="lines"), 1, 3)
-
-    # =====================================================
-    # COMMON STYLING
-    # =====================================================
-    fig.update_layout(height=450, showlegend=False)
-    fig.update_xaxes(scaleanchor="y", showgrid=True)
-    fig.update_yaxes(showgrid=True)
+    # ---------------- SIDE VIEW ----------------
+    ax = axs[2]
+    ax.plot(x, y, color="orange", linewidth=2)
+    ax.plot(x, [-v for v in y], color="orange", linewidth=2)
+    ax.set_aspect("equal")
+    ax.set_title("Side View", color="white")
+    ax.axis("off")
 
     return fig
