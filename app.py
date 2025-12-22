@@ -1,100 +1,154 @@
 import streamlit as st
 
 from render_3d import (
-    render_helical_gear,
-    render_bevel_gear,
-    render_worm_wheel,
-    render_castle_nut
+    stepped_shaft_3d,
+    hollow_shaft_3d,
+    pulley_3d
 )
 
-from render_2d import render_2d_projections
-import dxf_exporter
+from render_2d import render_3_views_2d
+from dxf_exporter import export_2d_to_dxf
 
 
 # ================= PAGE CONFIG =================
-st.set_page_config(layout="wide")
-st.title("Parametric Mechanical CAD Visualizer")
+st.set_page_config(
+    page_title="Parametric Mechanical CAD Visualizer",
+    layout="wide"
+)
+
+st.title("⚙️ Parametric Mechanical CAD Visualizer")
+
 
 # ================= SIDEBAR =================
 with st.sidebar:
-    st.header("Component Selection")
-
-    component = st.selectbox(
-        "Select Mechanical Component",
-        [
-            "Helical Gear",
-            "Bevel Gear",
-            "Worm Wheel",
-            "Castle Nut"
-        ]
-    )
-
-    st.divider()
-    st.subheader("View Options")
+    st.header("View Options")
 
     view_mode = st.radio(
         "View Mode",
         ["3D View", "2D Projections"]
     )
 
+    component = st.selectbox(
+        "Component",
+        [
+            "Stepped Shaft",
+            "Hollow Shaft",
+            "Pulley"
+        ]
+    )
+
     st.divider()
-    st.subheader("Parameters")
+    st.header("Parameters")
 
-# ================= PARAMETERS =================
-params = {}
+    # -------- DEFAULT VALUES --------
+    L1 = L2 = L3 = 0
+    D1 = D2 = D3 = 0
+    inner_d = 0
 
-if component == "Helical Gear":
-    params["teeth"] = st.sidebar.slider("Teeth", 10, 50, 20)
-    params["module"] = st.sidebar.slider("Module (mm)", 1.0, 5.0, 2.0)
-    params["helix_angle"] = st.sidebar.slider("Helix Angle (°)", 10, 45, 25)
-    params["face_width"] = st.sidebar.slider("Face Width (mm)", 10, 50, 30)
+    pulley_od = pulley_width = bore_d = shaft_len = 0
 
-elif component == "Bevel Gear":
-    params["teeth"] = st.sidebar.slider("Teeth", 10, 40, 20)
-    params["module"] = st.sidebar.slider("Module (mm)", 1.0, 5.0, 2.5)
-    params["cone_angle"] = st.sidebar.slider("Cone Angle (°)", 20, 60, 45)
+    # ==================================================
+    # STEPPED SHAFT
+    # ==================================================
+    if component == "Stepped Shaft":
 
-elif component == "Worm Wheel":
-    params["diameter"] = st.sidebar.slider("Wheel Diameter (mm)", 30, 100, 60)
-    params["face_width"] = st.sidebar.slider("Face Width (mm)", 20, 60, 30)
+        num_segments = st.slider(
+            "Number of Segments",
+            min_value=2,
+            max_value=3,
+            value=3
+        )
 
-elif component == "Castle Nut":
-    params["across_flats"] = st.sidebar.slider("Across Flats (mm)", 10, 40, 20)
-    params["height"] = st.sidebar.slider("Height (mm)", 10, 40, 20)
-    params["slots"] = st.sidebar.slider("Slots", 4, 8, 6)
+        L1 = st.slider("Segment 1 Length (L1)", 20, 150, 50)
+        D1 = st.slider("Segment 1 Diameter (D1)", 40, 140, 120)
 
-# ================= MAIN VIEW =================
+        L2 = st.slider("Segment 2 Length (L2)", 20, 150, 40)
+        D2 = st.slider("Segment 2 Diameter (D2)", 30, 120, 90)
+
+        if num_segments == 3:
+            L3 = st.slider("Segment 3 Length (L3)", 20, 150, 30)
+            D3 = st.slider("Segment 3 Diameter (D3)", 20, 100, 60)
+        else:
+            L3 = 0
+            D3 = 0
+
+    # ==================================================
+    # HOLLOW SHAFT
+    # ==================================================
+    elif component == "Hollow Shaft":
+
+        num_segments = st.slider(
+            "Number of Segments",
+            min_value=2,
+            max_value=3,
+            value=3
+        )
+
+        L1 = st.slider("Segment 1 Length (L1)", 20, 150, 50)
+        D1 = st.slider("Segment 1 Diameter (D1)", 40, 140, 120)
+
+        L2 = st.slider("Segment 2 Length (L2)", 20, 150, 40)
+        D2 = st.slider("Segment 2 Diameter (D2)", 30, 120, 90)
+
+        if num_segments == 3:
+            L3 = st.slider("Segment 3 Length (L3)", 20, 150, 30)
+            D3 = st.slider("Segment 3 Diameter (D3)", 20, 100, 60)
+        else:
+            L3 = 0
+            D3 = 0
+
+        inner_d = st.slider("Inner Diameter (Hollow)", 10, 60, 30)
+
+    # ==================================================
+    # PULLEY
+    # ==================================================
+    elif component == "Pulley":
+        pulley_od = st.slider("Pulley Outer Diameter", 60, 200, 120)
+        pulley_width = st.slider("Pulley Width", 10, 60, 25)
+        bore_d = st.slider("Pulley Bore Diameter", 10, 60, 30)
+        shaft_len = st.slider("Pulley Shaft Length", 40, 200, 120)
+
+
+# ================= PARAMETER DICTIONARY =================
+params = {
+    "L1": L1, "L2": L2, "L3": L3,
+    "D1": D1, "D2": D2, "D3": D3,
+    "inner_d": inner_d,
+
+    "pulley_od": pulley_od,
+    "pulley_width": pulley_width,
+    "bore_d": bore_d,
+    "shaft_len": shaft_len
+}
+
+
+# ================= DISPLAY =================
 if view_mode == "3D View":
 
-    if component == "Helical Gear":
-        fig = render_helical_gear(params)
-    elif component == "Bevel Gear":
-        fig = render_bevel_gear(params)
-    elif component == "Worm Wheel":
-        fig = render_worm_wheel(params)
-    elif component == "Castle Nut":
-        fig = render_castle_nut(params)
+    if component == "Stepped Shaft":
+        fig = stepped_shaft_3d(params)
+
+    elif component == "Hollow Shaft":
+        fig = hollow_shaft_3d(params)
+
+    elif component == "Pulley":
+        fig = pulley_3d(params)
 
     st.plotly_chart(fig, use_container_width=True)
 
 else:
     st.subheader("2D Orthographic Projections")
 
-    fig_2d = render_2d_projections(component, params)
-    st.plotly_chart(fig_2d, use_container_width=True)
+    fig2d = render_3_views_2d(params, component)
+    st.pyplot(fig2d)
 
     st.divider()
-
-    if st.button("Export DXF"):
-        dxf_bytes = dxf_exporter.export_to_dxf(
-            component=component,
-            params=params,
-            part_name=component
-        )
-
-        st.download_button(
-            "Download DXF",
-            dxf_bytes,
-            file_name=f"{component}.dxf",
-            mime="application/dxf"
-        )
+    if st.button("📄 Export 2D DXF"):
+        path = export_2d_to_dxf(params, component)
+        with open(path, "rb") as f:
+            st.download_button(
+                "⬇️ Download DXF",
+                f,
+                file_name="cad_projection.dxf",
+                mime="application/dxf"
+            )
